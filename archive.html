@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chat Archive</title>
+
+<!-- ✅ FIXED SUPABASE -->
+<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+
+<style>
+body {
+  margin:0;
+  font-family:sans-serif;
+  background:#0f172a;
+  color:white;
+}
+
+.header {
+  padding:12px;
+  background:#1e293b;
+  text-align:center;
+  font-size:18px;
+}
+
+.controls {
+  display:flex;
+  gap:6px;
+  padding:8px;
+  background:#111;
+}
+
+.controls input, .controls select {
+  flex:1;
+  padding:8px;
+  border-radius:8px;
+  border:none;
+}
+
+.chat {
+  height:70vh;
+  overflow:auto;
+  padding:10px;
+  display:flex;
+  flex-direction:column;
+}
+
+.msg {
+  max-width:75%;
+  padding:10px;
+  margin:5px 0;
+  border-radius:12px;
+  word-wrap:break-word;
+}
+
+.me {
+  align-self:flex-end;
+  background:#2563eb;
+}
+
+.other {
+  align-self:flex-start;
+  background:#334155;
+}
+
+.time {
+  font-size:10px;
+  opacity:0.6;
+  margin-top:4px;
+}
+
+.loader {
+  text-align:center;
+  padding:10px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="header">📜 Chat Archive</div>
+
+<div class="controls">
+  <input id="search" placeholder="Search message...">
+  <select id="userFilter">
+    <option value="">All</option>
+    <option value="Labiber friend">Labiber friend</option>
+    <option value="Depressed Admission Candidate">Depressed Admission Candidate</option>
+  </select>
+</div>
+
+<div id="chat" class="chat"></div>
+<div id="loader" class="loader">Loading...</div>
+
+<script>
+// 🔐 CONFIG
+const SUPABASE_URL = "https://kjvnotoleelzcadlwcgh.supabase.co";
+const SUPABASE_KEY = "sb_publishable_uYQVokhsziwdF9gQS0dXsg_TKr2RDPZ";
+
+// ✅ LOAD CHECK
+if (!window.supabase) {
+  alert("Supabase failed to load!");
+  throw new Error("Supabase not loaded");
+}
+
+// ✅ ONLY ONE CLIENT (NO DUPLICATE)
+const supabaseClient = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_KEY
+);
+
+// 🎯 DOM
+const chat = document.getElementById("chat");
+const loader = document.getElementById("loader");
+const searchInput = document.getElementById("search");
+const userFilter = document.getElementById("userFilter");
+
+// ⚙️ STATE
+let oldestId = null;
+let loading = false;
+const LIMIT = 50;
+
+// ⏰ TIME FORMAT
+function formatTime(t){
+  return new Date(t).toLocaleTimeString([], {
+    hour:"2-digit",
+    minute:"2-digit"
+  });
+}
+
+// 💬 CREATE MESSAGE
+function createMessage(msg){
+  const div = document.createElement("div");
+
+  const isMe = msg.sender === "Labiber friend";
+
+  div.className = "msg " + (isMe ? "me" : "other");
+
+  div.innerHTML = `
+    <div>${msg.text}</div>
+    <div class="time">${formatTime(msg.created_at)}</div>
+  `;
+
+  chat.prepend(div);
+}
+
+// 🚀 LOAD FUNCTION
+async function loadMessages(reset=false){
+  if (loading) return;
+  loading = true;
+
+  if(reset){
+    chat.innerHTML = "";
+    oldestId = null;
+  }
+
+  loader.innerText = "Loading...";
+
+  try {
+    let query = supabaseClient
+      .from("messages")
+      .select("id, sender, text, created_at")
+      .order("id", { ascending:false })
+      .limit(LIMIT);
+
+    if(oldestId){
+      query = query.lt("id", oldestId);
+    }
+
+    // 🔍 SEARCH
+    const keyword = searchInput.value.trim();
+    if(keyword){
+      query = query.ilike("text", `%${keyword}%`);
+    }
+
+    // 👤 FILTER
+    if(userFilter.value){
+      query = query.eq("sender", userFilter.value);
+    }
+
+    const { data, error } = await query;
+
+    console.log("DATA:", data, "ERROR:", error);
+
+    if(error){
+      loader.innerText = "Error: " + error.message;
+      return;
+    }
+
+    if(!data || data.length === 0){
+      loader.innerText = "No more messages";
+      return;
+    }
+
+    data.forEach(createMessage);
+
+    oldestId = data[data.length - 1].id;
+
+    loader.innerText = "";
+    loading = false;
+
+  } catch (err) {
+    console.error(err);
+    loader.innerText = "Something went wrong!";
+  }
+}
+
+// 🚀 INIT
+loadMessages();
+
+// 📜 SCROLL LOAD
+chat.addEventListener("scroll", () => {
+  if(chat.scrollTop <= 5){
+    loadMessages();
+  }
+});
+
+// 🔍 SEARCH
+searchInput.addEventListener("input", () => {
+  loadMessages(true);
+});
+
+// 👤 FILTER
+userFilter.addEventListener("change", () => {
+  loadMessages(true);
+});
+</script>
+
+</body>
+</html>
